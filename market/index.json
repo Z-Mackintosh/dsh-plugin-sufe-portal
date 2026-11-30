@@ -20,20 +20,20 @@
   },
   "plugins": [
     {
-      "name": "dsh-plugin-sufe-portal",
+      "name": "sufe-auth",
       "title": {
-        "en": "SUFE Portal",
-        "zh": "上财门户"
+        "en": "SUFE login card",
+        "zh": "上财扫码登录"
       },
       "description": {
-        "en": "Query SUFE portal curriculum, grades, exams, student info, semester list, plus Canvas todos, assignments, grades, announcements, course files, and classroom recordings.",
-        "zh": "查询上财门户课表、成绩、考试安排、学籍信息、学期列表，以及 Canvas 待办、作业、平时成绩、公告、课件文件和空中课堂录播。"
+        "en": "Render the sufe-portal-cli portal QR login as a live card in the DSH Web UI. Queries stay in the CLI and its skill.",
+        "zh": "把 sufe-portal-cli 的门户扫码登录渲染成 DSH Web 端的实时二维码卡片；查询能力留在 CLI 和它的 skill 里。"
       },
       "icon": "../icon.svg",
       "author": "cecil_chang",
-      "homepage": "https://github.com/Z-Mackintosh/dsh-plugin-sufe-portal",
+      "homepage": "https://codeberg.org/Cecil/sufe-portal-cli",
       "repository": {
-        "url": "https://github.com/Z-Mackintosh/dsh-plugin-sufe-portal"
+        "url": "https://codeberg.org/Cecil/sufe-portal-cli"
       },
       "metadata": {
         "category": "education",
@@ -41,29 +41,15 @@
           "dsh",
           "dsh-plugin",
           "sufe",
-          "shufe",
-          "eams",
-          "canvas",
           "上财",
-          "课表",
-          "成绩"
+          "扫码登录",
+          "qrcode"
         ]
       },
       "versions": [
         {
-          "version": "0.2.1",
-          "publishTimestamp": 1796045204,
-          "source": {
-            "type": "npm",
-            "registry": "https://registry.npmjs.org"
-          },
-          "engines": {
-            "dsh": ">=0.2.1-rc.1 <0.3.0"
-          }
-        },
-        {
-          "version": "0.2.0",
-          "publishTimestamp": 1794193871,
+          "version": "0.1.0",
+          "publishTimestamp": 1796047940,
           "source": {
             "type": "npm",
             "registry": "https://registry.npmjs.org"
