@@ -1,8 +1,9 @@
 # 开发与发布说明
 
-这个仓库是 `dsh-plugin-sufe-portal` 的源码仓库，同时托管 DSH 插件市场的索引文件。
+这个目录是 `sufe-auth` 的源码，同时托管 DSH 插件市场的索引文件（`market/index.json`）。
 
-- npm 包：<https://www.npmjs.com/package/dsh-plugin-sufe-portal>
+- npm 包：<https://www.npmjs.com/package/sufe-auth>
+- 上游 CLI 与 skill：<https://codeberg.org/Cecil/sufe-portal-cli>
 - 市场索引：`market/index.json`（格式 1，用 `@deepseek-ai/dsh-plugin-market-index` 的 `parseMarketIndex` 校验）
 
 ## 目录
@@ -20,12 +21,12 @@
 
 ## 版本与 npm 的一致性
 
-每个 `vX.Y.Z` 标签的树与 npm 上同版本 tarball 的包内文件一致。核验方式（以 0.2.0 为例）：
+每个 `vX.Y.Z` 标签的树与 npm 上同版本 tarball 的包内文件一致。核验方式（以 0.1.0 为例）：
 
 ```bash
-git checkout v0.2.0
-npm pack dsh-plugin-sufe-portal@0.2.0
-mkdir /tmp/pkg && tar -xzf dsh-plugin-sufe-portal-0.2.0.tgz -C /tmp/pkg
+git checkout v0.1.0
+npm pack sufe-auth@0.1.0
+mkdir /tmp/pkg && tar -xzf sufe-auth-0.1.0.tgz -C /tmp/pkg
 diff -r /tmp/pkg/package . --exclude=.git --exclude=market --exclude=DEVELOPING.md --exclude=.gitignore --exclude=tests
 ```
 
@@ -67,7 +68,7 @@ git tag -a v0.2.1 -m "v0.2.1" && git push origin main --tags
 node --input-type=module -e "
 import { parseMarketIndex } from '@deepseek-ai/dsh-plugin-market-index'
 import fs from 'node:fs'
-parseMarketIndex(JSON.parse(fs.readFileSync('market/index.json','utf8')), 'https://cdn.jsdelivr.net/gh/Z-Mackintosh/dsh-plugin-sufe-portal@main/market/index.json')
+parseMarketIndex(JSON.parse(fs.readFileSync('market/index.json','utf8')), 'https://example.com/market/index.json')
 console.log('ok')"
 ```
 
@@ -85,19 +86,13 @@ dsh plugin --profile web add @deepseek-ai/dsh-experimental-plugin-market-bundle
 2. 在 Discover 里添加索引地址（jsDelivr CDN，国内可直连）：
 
 ```text
-https://cdn.jsdelivr.net/gh/Z-Mackintosh/dsh-plugin-sufe-portal@main/market/index.json
+<索引托管地址>/market/index.json
 ```
 
 3. 搜索「上财」或 `sufe` 即可看到并一键安装。
 
-备用地址（GitHub raw，部分网络下会返回 503）：
-
-```text
-https://raw.githubusercontent.com/Z-Mackintosh/dsh-plugin-sufe-portal/main/market/index.json
-```
-
-jsDelivr 对 `@main` 有缓存（约 12 小时）。索引改完想立刻生效，把地址里的 `@main` 换成具体 tag，例如
-`@v0.2.0`，或访问 <https://purge.jsdelivr.net/gh/Z-Mackintosh/dsh-plugin-sufe-portal@main/market/index.json> 清缓存。
+索引托管在哪由仓库决定；若走 jsDelivr，它对 `@main` 有约 12 小时缓存，改完可用
+<https://purge.jsdelivr.net/> 清缓存，或把地址里的分支换成具体 tag。
 
 ## 依赖
 

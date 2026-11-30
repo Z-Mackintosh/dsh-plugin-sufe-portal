@@ -33,7 +33,7 @@ const ctx = {
 
 apply(ctx, { timeoutMs: 30000 });
 
-assert.equal(name, 'sufe-portal');
+assert.equal(name, 'sufe-auth');
 assert.deepEqual(inject, ['tools']);
 assert.equal(defs.length, 1, `expected 1 tool, got ${defs.length}`);
 assert.equal(defs[0].name, 'sufe_auth');

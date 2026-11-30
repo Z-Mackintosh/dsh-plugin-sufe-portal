@@ -1,7 +1,7 @@
 {
-  "name": "dsh-plugin-sufe-portal",
-  "version": "0.3.0",
-  "description": "Live Web QR-login card for sufe-portal-cli in DeepSeek Harness; every other SUFE query stays in the CLI and its skill.",
+  "name": "sufe-auth",
+  "version": "0.1.0",
+  "description": "Live Web QR-login card for sufe-portal-cli in DeepSeek Harness.",
   "type": "module",
   "main": "index.js",
   "exports": {
@@ -23,13 +23,13 @@
   "keywords": [
     "dsh",
     "dsh-plugin",
+    "deepseek-harness",
     "sufe",
     "shufe",
-    "eams",
-    "canvas",
+    "shanghai-university-of-finance-and-economics",
     "上财",
-    "课表",
-    "成绩"
+    "扫码登录",
+    "qrcode"
   ],
   "icon": "./icon.svg",
   "license": "MIT",
@@ -38,10 +38,6 @@
   },
   "publishConfig": {
     "access": "public"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/Z-Mackintosh/dsh-plugin-sufe-portal.git"
   },
   "dsh": {
     "bundle": {
@@ -55,7 +51,6 @@
       ]
     }
   },
-  "homepage": "https://github.com/Z-Mackintosh/dsh-plugin-sufe-portal#readme",
   "scripts": {
     "test": "node tests/smoke.mjs"
   }

@@ -1,5 +1,5 @@
 # Self-registering bundle: one row, one plugin package.
 # Users can override this row in the profile cordis.patch.yml to change config.
 - insert:
-    - id: sufe-portal
-      name: 'dsh-plugin-sufe-portal'
+    - id: sufe-auth
+      name: 'sufe-auth'

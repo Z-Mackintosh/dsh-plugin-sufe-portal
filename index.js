@@ -1,5 +1,5 @@
 /**
- * dsh-plugin-sufe-portal — Web 扫码登录增强
+ * sufe-auth — Web 扫码登录增强
  *
  * 只做一件事：给 `sufe-portal-cli` 的门户登录提供 Web 端的**实时二维码卡片**。
  * 查询类能力（课表/成绩/考试/Canvas/空中课堂）不在这里，由 `sufe-portal-cli`
@@ -8,7 +8,7 @@
  * 插件不导入、不修改 Python 代码：每次只跑 `sufe-portal-cli ... --json` 子进程。
  * 纯 Host 插件，Web 端有实时卡片，桌面端回退为附件图片 + 文件路径。
  *
- * @module dsh-plugin-sufe-portal
+ * @module sufe-auth
  */
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -28,7 +28,7 @@ import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 
 /** Loader entry name. */
-export const name = 'sufe-portal';
+export const name = 'sufe-auth';
 
 /** Required Host services: the tool registry only. Attachments are optional. */
 export const inject = ['tools'];
