@@ -61,20 +61,37 @@ git tag -a v0.2.1 -m "v0.2.1" && git push origin main --tags
 node --input-type=module -e "
 import { parseMarketIndex } from '@deepseek-ai/dsh-plugin-market-index'
 import fs from 'node:fs'
-parseMarketIndex(JSON.parse(fs.readFileSync('market/index.json','utf8')), 'https://raw.githubusercontent.com/Z-Mackintosh/dsh-plugin-sufe-portal/main/market/index.json')
+parseMarketIndex(JSON.parse(fs.readFileSync('market/index.json','utf8')), 'https://cdn.jsdelivr.net/gh/Z-Mackintosh/dsh-plugin-sufe-portal@main/market/index.json')
 console.log('ok')"
 ```
 
 ## 安装索引
 
+插件市场功能由实验 bundle `@deepseek-ai/dsh-experimental-plugin-market-bundle` 提供：
+
+```bash
+dsh plugin --profile web add @deepseek-ai/dsh-experimental-plugin-market-bundle
+```
+
+装完重启 `dsh web`，Plugins 页出现 **Discover** 标签。
+
 1. Web 端 Plugins → **Custom plugin indexes**（实验开关）打开，出现 **Discover** 标签。
-2. 在 Discover 里添加索引地址：
+2. 在 Discover 里添加索引地址（jsDelivr CDN，国内可直连）：
+
+```text
+https://cdn.jsdelivr.net/gh/Z-Mackintosh/dsh-plugin-sufe-portal@main/market/index.json
+```
+
+3. 搜索「上财」或 `sufe` 即可看到并一键安装。
+
+备用地址（GitHub raw，部分网络下会返回 503）：
 
 ```text
 https://raw.githubusercontent.com/Z-Mackintosh/dsh-plugin-sufe-portal/main/market/index.json
 ```
 
-3. 搜索「上财」或 `sufe` 即可看到并一键安装。
+jsDelivr 对 `@main` 有缓存（约 12 小时）。索引改完想立刻生效，把地址里的 `@main` 换成具体 tag，例如
+`@v0.2.0`，或访问 <https://purge.jsdelivr.net/gh/Z-Mackintosh/dsh-plugin-sufe-portal@main/market/index.json> 清缓存。
 
 ## 依赖
 
