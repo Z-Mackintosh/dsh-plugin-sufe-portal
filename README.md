@@ -31,53 +31,100 @@ Web 端和桌面端装同一个包，在对话里直接查上财课表、成绩�
 
 ## 安装
 
-### Web 端（CLI 管理的 profile）
+当前 npm 上的版本是 **0.2.0**（实时二维码卡片）。四条路选一条即可，装完都要**重启 DSH**
+（不是刷新页面）才会生效。
 
-```bash
-dsh plugin --profile web add dsh-plugin-sufe-portal
+### 方式一：让 agent 帮你装（最省事）
+
+在 DSH 对话里直接粘贴下面整段，agent 会自己检查环境、装 CLI、装插件：
+
+```text
+帮我在这台机器上安装 DSH 插件 dsh-plugin-sufe-portal（上财门户工具），并验证它能用。
+请按顺序做，任何一步失败就停下来告诉我原因，不要跳步：
+
+1. 检查 DSH 版本：dsh --version，需要 0.2.1-rc.1 到 0.2.x。不在这个范围就停下，别装。
+2. 检查 CLI 是否已在 PATH：sufe-portal-cli --version。没有就安装：
+   uv tool install git+https://codeberg.org/Cecil/sufe-portal-cli.git
+   （没有 uv 就用 pipx install 同一个地址；两个都没有就先装 uv，需要 Python ≥ 3.10）
+3. 安装插件：
+   dsh plugin --profile web add dsh-plugin-sufe-portal@0.2.0
+   如果 registry 不通，改用 npm 镜像重试一次：
+   dsh plugin --profile web add dsh-plugin-sufe-portal@0.2.0 --registry=https://registry.npmmirror.com
+4. 验证：dsh plugin --profile web list | grep sufe，应看到 dsh-plugin-sufe-portal 0.2.0。
+5. 告诉我需要重启 DSH 才生效，然后结束。
+
+约束：不要把 npm token、门户密码或 Cookie 写进任何文件或对话；不要替我登录门户；
+不要下载课件。重启和扫码登录我自己来。
 ```
 
-> 当前源码是 **0.2.0**（实时二维码卡片）。npm 上的 latest 可能仍是 0.1.2；
-> 0.2.0 发布前请用下面的本地 tarball 或目录方式安装。
+### 方式二：插件市场（Discover）
 
-装完通常热更新即可生效；没有 HMR 时重启 `dsh web`。查看是否安装成功：
+装了 `@deepseek-ai/dsh-experimental-plugin-market-bundle` 的 profile 里，Plugins → **Discover**
+→ 索引源加：
+
+```text
+https://cdn.jsdelivr.net/gh/Z-Mackintosh/dsh-plugin-sufe-portal@main/market/index.json
+```
+
+然后搜「上财」或 `sufe`，点 Install。好处是不用记包名。
+
+### 方式三：npm 包名（CLI 管理的 profile）
 
 ```bash
-dsh plugin --profile web list
+dsh plugin --profile web add dsh-plugin-sufe-portal@0.2.0
+```
+
+不带 `@0.2.0` 会取 `latest`（同样是 0.2.0）。图形界面则是 Plugins → **Add plugin**，
+输入同样的包名。
+
+装完验证：
+
+```bash
+dsh plugin --profile web list | grep sufe
 dsh --profile web --dump-config | grep -A3 sufe-portal
 ```
 
+### 方式四：tarball、本地目录或 Git
+
+```bash
+# npm 上的 tarball
+dsh plugin --profile web add https://registry.npmjs.org/dsh-plugin-sufe-portal/-/dsh-plugin-sufe-portal-0.2.0.tgz
+
+# 本地 tgz
+npm pack dsh-plugin-sufe-portal@0.2.0
+dsh plugin --profile web add ./dsh-plugin-sufe-portal-0.2.0.tgz
+
+# 本地目录：profile 会链接到这个目录（包本身没有运行时依赖）
+dsh plugin --profile web add /absolute/path/to/dsh-plugin-sufe-portal
+
+# Git 源码（跟随某个提交；包没有构建步骤，可直接装）
+dsh plugin --profile web add git+https://github.com/Z-Mackintosh/dsh-plugin-sufe-portal.git#<commit>
+```
+
+> 如果本机已经用本地目录装过（profile 里是 `link:`），切换到 npm 版前先执行
+> `dsh plugin --profile web remove dsh-plugin-sufe-portal`，再重新 add。
+
 ### 桌面端
 
-**方式 A（推荐）**：桌面应用内 **Settings → Plugins**（或侧栏 Plugins）页面搜索/输入
-`dsh-plugin-sufe-portal` 安装，然后重启应用。
+**方式 A（推荐）**：桌面应用内 **Settings → Plugins**（或侧栏 Plugins）页面输入
+`dsh-plugin-sufe-portal@0.2.0` 安装，然后重启应用。
 
 **方式 B**：完全退出桌面版，用桌面版自带的 `dsh` 命令安装。桌面版的
 **Manage dsh Command…** 菜单可以安装/打开这个命令的终端：
 
 ```bash
-dsh plugin --profile desktop add dsh-plugin-sufe-portal
+dsh plugin --profile desktop add dsh-plugin-sufe-portal@0.2.0
 ```
 
 注意：普通 npm / pnpm 版 `dsh` 无权管理 `desktop` profile，会明确拒绝；
 这是 DSH 的设计，不是插件问题。必须使用桌面版自带的命令，或在应用内插件页安装。
 
-### 从本地目录 / tarball 安装（开发或未发布时）
+### 装完之后
 
-```bash
-# 目录方式：profile 会链接到这个目录（包本身没有运行时依赖）
-dsh plugin --profile web add /absolute/path/to/sufe-portal-dsh-plugin
-
-# 或先打包，再装 tarball
-cd /absolute/path/to/sufe-portal-dsh-plugin
-npm pack
-dsh plugin --profile web add ./dsh-plugin-sufe-portal-0.2.0.tgz
-```
-
-安装后重启或等待热更新，然后在对话里说「查一下我这周课表」即可。
-
-> 如果本机已经用本地目录装过（profile 里是 `link:`），切换到 npm 版前先执行
-> `dsh plugin --profile web remove dsh-plugin-sufe-portal`，再重新 add。
+1. **重启 DSH**（Web 端重启 `dsh web` 进程，桌面端重启应用）。
+2. 在对话里说「查一下我这周课表」；第一次会因为没有门户登录态而提示扫码，
+   直接调 `sufe_auth` 或说「扫码登录」即可。Web 端会显示实时二维码卡片。
+3. 国内网络下如果 npm 很慢，可以在 Plugins 的安装对话框里把 registry 切成 npmmirror。
 
 ## 提供的工具
 
