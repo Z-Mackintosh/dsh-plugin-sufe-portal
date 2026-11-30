@@ -1,6 +1,6 @@
 {
   "name": "sufe-auth",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Live Web QR-login card for sufe-portal-cli in DeepSeek Harness.",
   "type": "module",
   "main": "index.js",
@@ -53,5 +53,13 @@
   },
   "scripts": {
     "test": "node tests/smoke.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Z-Mackintosh/sufe-auth.git"
+  },
+  "homepage": "https://github.com/Z-Mackintosh/sufe-auth#readme",
+  "bugs": {
+    "url": "https://github.com/Z-Mackintosh/sufe-auth/issues"
   }
 }

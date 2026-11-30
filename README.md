@@ -35,23 +35,23 @@ sufe-portal-cli doctor --json
 
 ## 安装
 
-当前版本 **0.1.0**，装完必须**重启 DSH**（不是刷新页面）。
+当前版本 **0.1.1**，装完必须**重启 DSH**（不是刷新页面）。
 
 ```bash
 # Web
-dsh plugin --profile web add sufe-auth@0.1.0
+dsh plugin --profile web add sufe-auth@0.1.1
 
 # 桌面端（用桌面版自带的 dsh，或在 Settings → Plugins 里输入包名）
-dsh plugin --profile desktop add sufe-auth@0.1.0
+dsh plugin --profile desktop add sufe-auth@0.1.1
 ```
 
-图形界面：Plugins → **Add plugin** → `sufe-auth@0.1.0`。
+图形界面：Plugins → **Add plugin** → `sufe-auth@0.1.1`。
 
 其他装法：
 
 ```bash
-dsh plugin --profile web add https://registry.npmjs.org/sufe-auth/-/sufe-auth-0.1.0.tgz
-dsh plugin --profile web add ./sufe-auth-0.1.0.tgz
+dsh plugin --profile web add https://registry.npmjs.org/sufe-auth/-/sufe-auth-0.1.1.tgz
+dsh plugin --profile web add ./sufe-auth-0.1.1.tgz
 dsh plugin --profile web add /absolute/path/to/sufe-auth
 ```
 
@@ -62,7 +62,7 @@ dsh plugin --profile web add /absolute/path/to/sufe-auth
 1. dsh --version 需要 0.2.1-rc.1 到 0.2.x，不在范围就停下别装。
 2. sufe-portal-cli --version 不在 PATH 就先装：
    uv tool install git+https://codeberg.org/Cecil/sufe-portal-cli.git
-3. dsh plugin --profile web add sufe-auth@0.1.0
+3. dsh plugin --profile web add sufe-auth@0.1.1
    失败的话换镜像重试：加 --registry=https://registry.npmmirror.com
 4. dsh plugin --profile web list | grep sufe 确认装上了。
 5. 告诉我需要重启 DSH，然后结束。
@@ -135,9 +135,9 @@ npm 要求 Passkey/安全密钥：发布时会给出一个网页确认链接。�
 `vX.Y.Z` 标签的树与 npm 上同版本 tarball 的包内文件一致，核验方式：
 
 ```bash
-git checkout v0.1.0
-npm pack sufe-auth@0.1.0
-mkdir /tmp/pkg && tar -xzf sufe-auth-0.1.0.tgz -C /tmp/pkg
+git checkout v0.1.1
+npm pack sufe-auth@0.1.1
+mkdir /tmp/pkg && tar -xzf sufe-auth-0.1.1.tgz -C /tmp/pkg
 diff -r /tmp/pkg/package . --exclude=.git --exclude=tests
 ```
 
@@ -148,7 +148,7 @@ diff -r /tmp/pkg/package . --exclude=.git --exclude=tests
 
 ```bash
 dsh plugin --profile web remove dsh-plugin-sufe-portal
-dsh plugin --profile web add sufe-auth@0.1.0
+dsh plugin --profile web add sufe-auth@0.1.1
 ```
 
 ## License
