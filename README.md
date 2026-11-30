@@ -2,216 +2,184 @@
 
 [![npm](https://img.shields.io/npm/v/dsh-plugin-sufe-portal.svg)](https://www.npmjs.com/package/dsh-plugin-sufe-portal)
 
-把现有的 [`sufe-portal-cli`](https://codeberg.org/Cecil/sufe-portal-cli) 包装成 DeepSeek Harness（DSH）插件。
-Web 端和桌面端装同一个包，在对话里直接查上财课表、成绩、考试、Canvas 待办/作业/课件、空中课堂录播。
+上财门户扫码登录的 **Web 实时二维码卡片**，给 [`sufe-portal-cli`](https://codeberg.org/Cecil/sufe-portal-cli) 在 DeepSeek Harness（DSH）里补上最后一块体验。
 
-> 这个仓库**不修改、也不复制** `sufe-portal-cli` 的 Python 代码。插件只调用它的
-> `--json` 子进程，所以 CLI 升级、校方页面改版修复都继续在 CLI 里完成。
+> **查询能力不在这个插件里。** 课表、成绩、考试、Canvas、空中课堂都由 `sufe-portal-cli` 仓库自带的
+> [`SKILL.md`](https://codeberg.org/Cecil/sufe-portal-cli/src/branch/main/SKILL.md) 交给 agent 直接调 CLI。
+> 插件只负责「扫码登录」这一件浏览器里最别扭的事，这样两边不会各写一套、也不会随 CLI 改命令而失效。
+
+## 分工
+
+| 需求 | 谁来做 | 要不要装插件 |
+| --- | --- | --- |
+| 查课表 / 成绩 / 考试 / Canvas / 空中课堂 | `sufe-portal-cli` + 它的 skill | 不需要 |
+| Web 端扫码登录的实时二维码卡片 | 本插件 | 需要 |
+
+只装 skill 也能用：登录变成「CLI 把二维码存成 gif，你自己打开看」，扫的是静态快照，过期要重新生成。
+装了插件，卡片里的二维码每 3 秒重新加载、CLI 每 60 秒换新码，扫码不会因为过期失败。
 
 ## 前置条件
 
-1. 已安装并可运行 `sufe-portal-cli`（Python ≥ 3.10）：
+```bash
+# Python ≥ 3.10
+uv tool install git+https://codeberg.org/Cecil/sufe-portal-cli.git
+# 或
+pipx install git+https://codeberg.org/Cecil/sufe-portal-cli.git
+```
 
-   ```bash
-   uv tool install git+https://codeberg.org/Cecil/sufe-portal-cli.git
-   # 或
-   pipx install git+https://codeberg.org/Cecil/sufe-portal-cli.git
-   ```
+CLI 不在 PyPI 上，只能从上面这个地址装。装完确认：
 
-2. 已完成至少一次登录：
+```bash
+sufe-portal-cli doctor --json
+```
 
-   ```bash
-   sufe-portal-cli auth --qrcode
-   # Canvas 另需一次换票（有门户登录态后零成本）
-   sufe-portal-cli canvas auth --qrcode
-   ```
+## 安装 skill（推荐先做）
 
-3. 插件运行在 DSH 宿主进程里，能读到当前用户的 `~/.config/sufe-portal-cli/` 登录态。
-   换机器或换用户后需要重新登录。
+```bash
+npx skills add https://codeberg.org/Cecil/sufe-portal-cli.git
+# -g 全局安装（跨项目） / -a <agent> 指定目标 agent / -y 非交互
+```
 
-## 安装
+工作区的 skill 目录也可以直接软链到 clone 下来的仓库：
 
-当前 npm 上的版本是 **0.2.0**（实时二维码卡片）。四条路选一条即可，装完都要**重启 DSH**
-（不是刷新页面）才会生效。
+```bash
+git clone https://codeberg.org/Cecil/sufe-portal-cli.git ~/.agents/skills/sufe-portal-cli
+# 或 ln -s /path/to/sufe-portal-cli ~/.agents/skills/sufe-portal-cli
+```
 
-### 方式一：让 agent 帮你装（最省事）
+装好之后直接说「查一下我这周课表」，agent 会自己检查登录态并在需要时引导扫码。
 
-在 DSH 对话里直接粘贴下面整段，agent 会自己检查环境、装 CLI、装插件：
+## 安装插件（可选，只为了扫码卡片）
+
+当前版本 **0.3.0**。装完必须**重启 DSH**（不是刷新页面）。
+
+### 方式一：让 agent 帮你装
 
 ```text
-帮我在这台机器上安装 DSH 插件 dsh-plugin-sufe-portal（上财门户工具），并验证它能用。
-请按顺序做，任何一步失败就停下来告诉我原因，不要跳步：
-
-1. 检查 DSH 版本：dsh --version，需要 0.2.1-rc.1 到 0.2.x。不在这个范围就停下，别装。
-2. 检查 CLI 是否已在 PATH：sufe-portal-cli --version。没有就安装：
+帮我装 DSH 插件 dsh-plugin-sufe-portal，只为了 Web 端的实时扫码卡片。
+1. dsh --version 需要 0.2.1-rc.1 到 0.2.x，不在范围就停下别装。
+2. sufe-portal-cli --version 不在 PATH 就先装：
    uv tool install git+https://codeberg.org/Cecil/sufe-portal-cli.git
-   （没有 uv 就用 pipx install 同一个地址；两个都没有就先装 uv，需要 Python ≥ 3.10）
-3. 安装插件：
-   dsh plugin --profile web add dsh-plugin-sufe-portal@0.2.0
-   如果 registry 不通，改用 npm 镜像重试一次：
-   dsh plugin --profile web add dsh-plugin-sufe-portal@0.2.0 --registry=https://registry.npmmirror.com
-4. 验证：dsh plugin --profile web list | grep sufe，应看到 dsh-plugin-sufe-portal 0.2.0。
-5. 告诉我需要重启 DSH 才生效，然后结束。
+3. dsh plugin --profile web add dsh-plugin-sufe-portal@0.3.0
+   失败的话换镜像重试：加 --registry=https://registry.npmmirror.com
+4. dsh plugin --profile web list | grep sufe 确认装上了。
+5. 告诉我需要重启 DSH，然后结束。
 
-约束：不要把 npm token、门户密码或 Cookie 写进任何文件或对话；不要替我登录门户；
-不要下载课件。重启和扫码登录我自己来。
+不要登录门户、不要下载课件、不要把 Cookie 或 token 写进任何文件。
 ```
 
 ### 方式二：插件市场（Discover）
 
-装了 `@deepseek-ai/dsh-experimental-plugin-market-bundle` 的 profile 里，Plugins → **Discover**
-→ 索引源加：
+Plugins → **Discover** → 索引源加：
 
 ```text
 https://cdn.jsdelivr.net/gh/Z-Mackintosh/dsh-plugin-sufe-portal@main/market/index.json
 ```
 
-然后搜「上财」或 `sufe`，点 Install。好处是不用记包名。
+搜「上财」→ Install。
 
-### 方式三：npm 包名（CLI 管理的 profile）
-
-```bash
-dsh plugin --profile web add dsh-plugin-sufe-portal@0.2.0
-```
-
-不带 `@0.2.0` 会取 `latest`（同样是 0.2.0）。图形界面则是 Plugins → **Add plugin**，
-输入同样的包名。
-
-装完验证：
+### 方式三：npm 包名
 
 ```bash
-dsh plugin --profile web list | grep sufe
-dsh --profile web --dump-config | grep -A3 sufe-portal
+dsh plugin --profile web add dsh-plugin-sufe-portal@0.3.0
 ```
+
+图形界面是 Plugins → **Add plugin**，输入同样的包名。
 
 ### 方式四：tarball、本地目录或 Git
 
 ```bash
-# npm 上的 tarball
-dsh plugin --profile web add https://registry.npmjs.org/dsh-plugin-sufe-portal/-/dsh-plugin-sufe-portal-0.2.0.tgz
-
-# 本地 tgz
-npm pack dsh-plugin-sufe-portal@0.2.0
-dsh plugin --profile web add ./dsh-plugin-sufe-portal-0.2.0.tgz
-
-# 本地目录：profile 会链接到这个目录（包本身没有运行时依赖）
+dsh plugin --profile web add https://registry.npmjs.org/dsh-plugin-sufe-portal/-/dsh-plugin-sufe-portal-0.3.0.tgz
+dsh plugin --profile web add ./dsh-plugin-sufe-portal-0.3.0.tgz
 dsh plugin --profile web add /absolute/path/to/dsh-plugin-sufe-portal
-
-# Git 源码（跟随某个提交；包没有构建步骤，可直接装）
 dsh plugin --profile web add git+https://github.com/Z-Mackintosh/dsh-plugin-sufe-portal.git#<commit>
 ```
 
-> 如果本机已经用本地目录装过（profile 里是 `link:`），切换到 npm 版前先执行
-> `dsh plugin --profile web remove dsh-plugin-sufe-portal`，再重新 add。
-
 ### 桌面端
 
-**方式 A（推荐）**：桌面应用内 **Settings → Plugins**（或侧栏 Plugins）页面输入
-`dsh-plugin-sufe-portal@0.2.0` 安装，然后重启应用。
-
-**方式 B**：完全退出桌面版，用桌面版自带的 `dsh` 命令安装。桌面版的
-**Manage dsh Command…** 菜单可以安装/打开这个命令的终端：
+Settings → Plugins 输入 `dsh-plugin-sufe-portal@0.3.0`，或用桌面版自带的 `dsh`：
 
 ```bash
-dsh plugin --profile desktop add dsh-plugin-sufe-portal@0.2.0
+dsh plugin --profile desktop add dsh-plugin-sufe-portal@0.3.0
 ```
 
-注意：普通 npm / pnpm 版 `dsh` 无权管理 `desktop` profile，会明确拒绝；
-这是 DSH 的设计，不是插件问题。必须使用桌面版自带的命令，或在应用内插件页安装。
-
-### 装完之后
-
-1. **重启 DSH**（Web 端重启 `dsh web` 进程，桌面端重启应用）。
-2. 在对话里说「查一下我这周课表」；第一次会因为没有门户登录态而提示扫码，
-   直接调 `sufe_auth` 或说「扫码登录」即可。Web 端会显示实时二维码卡片。
-3. 国内网络下如果 npm 很慢，可以在 Plugins 的安装对话框里把 registry 切成 npmmirror。
+普通 npm 全局 `dsh` 无权管理 `desktop` profile，这是 DSH 的设计。
 
 ## 提供的工具
 
-| 工具 | 作用 | 主要参数 |
-|:---|:---|:---|
-| `sufe_schedule` | 课表（个人/班级） | `week`、`year`、`term`、`semester_id`、`kind` |
-| `sufe_scores` | 成绩 | `all`、`year`、`term`、`semester_id` |
-| `sufe_exams` | 考试安排 | `exam_type`（1 期末 / 3 补考 / 4 缓考 / 5 平时）、学期参数 |
-| `sufe_info` | 学籍/个人信息 | — |
-| `sufe_semesters` | 学期列表与当前学期 id | — |
-| `sufe_canvas` | Canvas 课程、待办、作业、成绩、公告、动态、课件、站内信 | `scope`，按 scope 使用 `course`/`file`/`dest`/`days`/`past`/`all`/`unread` |
-| `sufe_dm` | 空中课堂录播课程与单节资料包 | `scope`、`course`、`course_id`、`record_id`、`day`、`section` |
-| `sufe_auth` | 登录态检查、扫码、Canvas/空中课堂换票 | `action`（status/login/refresh）、`target` |
+只有一个：
 
-典型对话：
+| 工具 | 作用 | 参数 |
+| --- | --- | --- |
+| `sufe_auth` | 登录态检查、门户扫码、Canvas/空中课堂换票 | `action`（`status` / `login` / `refresh`）、`target`（`portal` / `canvas` / `dm`） |
 
-- 「我这周有什么课？」
-- 「上学期成绩出了吗？」
-- 「Canvas 最近有什么 ddl？」
-- 「帮我把国际经济学的课件列出来」
-- 「昨天上午那节课讲了什么？」（`sufe_dm` lesson，转写需用课件核对）
+```text
+sufe_auth(action=status)              # 门户/Canvas/空中课堂是否就绪
+sufe_auth(action=login)               # 生成实时二维码卡片
+sufe_auth(action=refresh, target=dm)  # 用门户登录态换空中课堂会话
+```
 
 ## 配置
 
-默认值已经可用。需要固定 CLI 路径或调整超时时，在 profile 的
-`cordis.patch.yml` 里覆盖这一行：
+默认值可用。需要固定 CLI 路径或调超时，在 profile 的 `cordis.patch.yml` 里覆盖：
 
 ```yaml
 - id: sufe-portal
   config:
     command: /home/you/.local/bin/sufe-portal-cli
     timeoutMs: 30000
-    slowTimeoutMs: 120000
-    downloadDir: /home/you/Downloads
 ```
 
 | 字段 | 默认 | 说明 |
 |:---|:---|:---|
-| `command` | `sufe-portal-cli` | CLI 可执行文件；可以是绝对路径 |
-| `timeoutMs` | `30000` | 普通查询超时（毫秒） |
-| `slowTimeoutMs` | `120000` | 全量成绩、Canvas、空中课堂等慢查询超时 |
-| `downloadDir` | `~/Downloads` | `sufe_canvas` 下载课件的默认目录 |
+| `command` | `sufe-portal-cli` | CLI 可执行文件，可以是绝对路径 |
+| `timeoutMs` | `30000` | 单次 CLI 调用的超时（毫秒） |
 
-插件会依次尝试：配置的 `command` → `PATH` 里的 `sufe-portal-cli` →
-`~/.local/bin`、`uv tool`、`pipx` 的常见安装位置。都找不到时返回
-`CLI_NOT_FOUND` 和安装命令，不会抛栈。
+插件依次尝试：配置的 `command` → `PATH` → `~/.local/bin`、`uv tool`、`pipx` 的常见位置。
+都找不到时返回 `CLI_NOT_FOUND` 和安装命令，不会抛栈。
 
 ## 登录与安全
 
-- 插件**不读取、不返回** Cookie/token；登录态仍由 `sufe-portal-cli` 以 0600
-  权限保存在 `~/.config/sufe-portal-cli/`。
-- `sufe_auth` 的 `login` 会在 Web 端渲染一张**实时二维码卡片**：卡片里的图片
-  每 3 秒从 Host 的 `/sufe-portal/qr/<token>.gif` 重新加载，CLI 每 60 秒自动换新码，
-  所以二维码过期后卡片会自己更新，不需要用户提醒。卡片还带「在新标签页打开实时二维码」
-  链接；链接页面每 5 秒刷新，CLI 进程退出后 Host 也会自动重启它。
-- 桌面端没有 `webServer`，卡片回退到附件图片 + 本地文件路径；附件是一次性快照，
-  过期后重新调用 `login` 即可。
-- 扫码后调用 `sufe_auth`（`action=status`）确认；Canvas/空中课堂用
-  `action=refresh` 经 CAS 换票。
-- 插件以 DSH 宿主权限运行，不受 workspace 文件沙箱限制；`sufe_canvas`
-  的下载只应在用户明确要求时执行。
-- 查询频率保持克制，遵守学校相关规定；转写内容仅限个人学习使用。
+- 插件**不读取、不返回** Cookie/token；登录态由 `sufe-portal-cli` 以 0600 权限保存在
+  `~/.config/sufe-portal-cli/`。
+- `login` 在 Web 端渲染**实时二维码卡片**：卡片图片每 3 秒从 Host 的
+  `/sufe-portal/qr/<token>.gif` 重新加载，CLI 每 60 秒换新码，过期后自动跟上。
+  卡片带「在新标签页打开实时二维码」链接，那个页面每 5 秒刷新；CLI 进程退出后 Host 会自动重启它。
+- 登录成功后卡片变成「已登录」，10 分钟后显示「二维码已过期，请重新生成」，不会无限生成进程。
+- 桌面端没有 `webServer`，回退到附件图片 + 本地文件路径；附件是一次性快照。
+- 插件以 DSH 宿主权限运行，不受 workspace 文件沙箱限制。查询、下载课件都走 CLI，由 agent 按你的
+  指令执行；插件本身不下载任何东西。
+- 查询频率保持克制，遵守学校相关规定。
+
+## 从 0.2.x 升级
+
+0.3.0 删除了 `sufe_schedule`、`sufe_scores`、`sufe_exams`、`sufe_info`、`sufe_semesters`、
+`sufe_canvas`、`sufe_dm` 七个工具，只保留 `sufe_auth`。查询改用 `sufe-portal-cli` 的 skill：
+
+```bash
+npx skills add https://codeberg.org/Cecil/sufe-portal-cli.git
+dsh plugin --profile web add dsh-plugin-sufe-portal@0.3.0
+```
 
 ## 开发
 
 ```bash
 node --check index.js
+npm test          # tests/smoke.mjs：用假 Host 上下文注册插件并跑一次 doctor
 npm pack --dry-run
 ```
 
-安装到本地 Web profile 后，可以在会话里直接让 agent 调 `sufe_auth status`
-验证；`dsh --profile web --dump-config` 能确认 `sufe-portal` 行已进入组合树。
+安装到本地 Web profile 后，可以在会话里调 `sufe_auth status` 验证；
+`dsh --profile web --dump-config` 能确认 `sufe-portal` 行已进入组合树。
 
-## 发布新版本
+## 发布
 
 ```bash
-npm login --registry=https://registry.npmjs.org
 npm publish --registry=https://registry.npmjs.org --access public
 ```
 
-发布后，Web/桌面端的安装命令就是本文开头的 `dsh plugin ... add dsh-plugin-sufe-portal`。
-
-> npm 现在要求安全密钥 / Passkey 2FA；首次发布新包会先进入 staged 队列，
-> 需要在 npmjs.com 上审批后才会公开。
-
-> 当前机器的 npm 默认 registry 是 `registry.npmmirror.com`，它只做镜像、不接受发布；
-> 所以发布命令显式指定了 npmjs。安装时用哪个 registry 由 profile 的 pnpm 配置决定。
+npm 现在要求 Passkey/安全密钥，发布时会给一个网页确认链接；非交互终端拿不到 TTY 会返回
+`EOTP`，需要在自己的终端里跑，或用带 TTY 的包装执行。
 
 ## License
 

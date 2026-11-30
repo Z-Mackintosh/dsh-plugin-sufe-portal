@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "SUFE Portal",
-    "description": "Query SUFE schedules, scores, exams, Canvas deadlines and classroom recordings from chat."
+    "title": "SUFE Portal Login",
+    "description": "Render the sufe-portal-cli portal QR login as a live card in the Web UI; queries stay in the CLI and its skill."
   }
 }

@@ -1,17 +1,15 @@
 /**
- * dsh-plugin-sufe-portal
+ * dsh-plugin-sufe-portal — Web 扫码登录增强
  *
- * Thin DeepSeek Harness plugin over the existing `sufe-portal-cli` Python
- * executable. It never imports or modifies the Python project: every query is
- * one `sufe-portal-cli ... --json` subprocess whose stdout is returned to the
- * agent as structured data plus a compact Chinese rendering.
+ * 只做一件事：给 `sufe-portal-cli` 的门户登录提供 Web 端的**实时二维码卡片**。
+ * 查询类能力（课表/成绩/考试/Canvas/空中课堂）不在这里，由 `sufe-portal-cli`
+ * 仓库自带的 SKILL.md 交给 agent 直接调 CLI 完成，避免两套实现分叉。
  *
- * The plugin is host-only and platform-neutral, so the same package works in
- * the Web profile and in the Desktop application.
+ * 插件不导入、不修改 Python 代码：每次只跑 `sufe-portal-cli ... --json` 子进程。
+ * 纯 Host 插件，Web 端有实时卡片，桌面端回退为附件图片 + 文件路径。
  *
  * @module dsh-plugin-sufe-portal
  */
-
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
@@ -35,37 +33,18 @@ export const name = 'sufe-portal';
 /** Required Host services: the tool registry only. Attachments are optional. */
 export const inject = ['tools'];
 
+/** `sufe_auth` returns its own typed payload; the schema stays open. */
 const OUTPUT_SCHEMA = { type: 'object', additionalProperties: true };
-const SEMESTER_PARAMS = {
-  year: { type: 'string', description: '学年起始年，如 2025（表示 2025-2026 学年）。' },
-  term: { type: 'string', description: '学期序号，如 1 或 2。' },
-  semester_id: {
-    type: 'string',
-    description: 'EAMS 学期 id；不传时由 CLI 使用当前学期。',
-  },
-};
-
-const DAY_NAMES = { 1: '周一', 2: '周二', 3: '周三', 4: '周四', 5: '周五', 6: '周六', 7: '周日' };
-const STATUS_NAMES = {
-  pending: '待提交',
-  submitted: '已提交',
-  graded: '已批改',
-  missing: '未交',
-  overdue: '逾期',
-  excused: '已豁免',
-};
 
 /**
- * Register the SUFE tools on the calling agent's tool registry.
+ * Register `sufe_auth` on the calling agent's tool registry and mount the Web QR route.
  * @param {import('@deepseek-ai/cordis').Context} ctx - registrant context.
- * @param {{command?: string, timeoutMs?: number, slowTimeoutMs?: number, downloadDir?: string}} config - resolved plugin config.
+ * @param {{command?: string, timeoutMs?: number}} config - resolved plugin config.
  */
 export function apply(ctx, config) {
   const settings = {
     command: config?.command?.trim() || 'sufe-portal-cli',
     timeoutMs: config?.timeoutMs ?? 30000,
-    slowTimeoutMs: config?.slowTimeoutMs ?? 120000,
-    downloadDir: config?.downloadDir?.trim() || '',
   };
 
   for (const definition of buildTools(ctx, settings)) {
@@ -104,241 +83,15 @@ function registerQrRoutes(ctx, settings) {
 }
 
 /* ------------------------------------------------------------------------- */
-/* Tool definitions                                                          */
+/* Tool definition                                                           */
 /* ------------------------------------------------------------------------- */
 
 function buildTools(ctx, settings) {
-  const scheduleParams = { ...SEMESTER_PARAMS };
-  scheduleParams.week = { type: 'integer', description: '只看第 N 教学周（1 起）。' };
-  scheduleParams.kind = {
-    type: 'string',
-    enum: ['std', 'class'],
-    description: 'std=个人课表（默认），class=班级课表。',
-  };
-
-  const scoreParams = { ...SEMESTER_PARAMS };
-  scoreParams.all = { type: 'boolean', description: 'true=遍历全部学期（较慢）。' };
-
-  const examParams = { ...SEMESTER_PARAMS };
-  examParams.exam_type = {
-    type: 'string',
-    enum: ['1', '3', '4', '5'],
-    description: '1=期末（默认），3=补考，4=缓考，5=平时考试。',
-  };
-
   return [
-    {
-      name: 'sufe_schedule',
-      description:
-        '查询上海财经大学个人/班级课表。返回学期、课程时段、教师、地点与周次。用户问“课表 / 今天有什么课 / 下周几上什么”时使用。登录态失效时返回 AUTH_REQUIRED，不要猜测课程。',
-      parameters: scheduleParams,
-      timeoutMs: Math.max(settings.timeoutMs, 45000),
-      output: {
-        schema: OUTPUT_SCHEMA,
-        render: (_args, value) => renderSchedule(value),
-      },
-      execute: async (args, exec) => {
-        const argv = ['schedule'];
-        if (args.week !== undefined) argv.push(`--week=${args.week}`);
-        if (args.year) argv.push(`--year=${args.year}`);
-        if (args.term) argv.push(`--term=${args.term}`);
-        if (args.semester_id) argv.push(`--semester-id=${args.semester_id}`);
-        if (args.kind) argv.push(`--kind=${args.kind}`);
-        argv.push('--json');
-        return executeQuery(ctx, settings, 'sufe_schedule', argv, exec, 45000);
-      },
-    },
-    {
-      name: 'sufe_scores',
-      description:
-        '查询上海财经大学课程成绩（本学期、指定学期或全部学期）。返回课程名称、学分、总评成绩、绩点等。用户问“成绩 / GPA / 某学期分数”时使用。',
-      parameters: scoreParams,
-      timeoutMs: Math.max(settings.slowTimeoutMs, 120000),
-      output: {
-        schema: OUTPUT_SCHEMA,
-        render: (_args, value) => renderScores(value),
-      },
-      execute: async (args, exec) => {
-        const argv = ['score', 'list'];
-        if (args.all) argv.push('--all');
-        if (args.year) argv.push(`--year=${args.year}`);
-        if (args.term) argv.push(`--term=${args.term}`);
-        if (args.semester_id) argv.push(`--semester-id=${args.semester_id}`);
-        argv.push('--json');
-        return executeQuery(ctx, settings, 'sufe_scores', argv, exec, 120000);
-      },
-    },
-    {
-      name: 'sufe_exams',
-      description:
-        '查询上海财经大学考试安排（期末、补考、缓考、平时考试）。返回考试日期、安排、地点与考试情况。用户问“考试安排 / 什么时候考 / 在哪考”时使用。',
-      parameters: examParams,
-      timeoutMs: Math.max(settings.timeoutMs, 45000),
-      output: {
-        schema: OUTPUT_SCHEMA,
-        render: (_args, value) => renderExams(value),
-      },
-      execute: async (args, exec) => {
-        const argv = ['exams'];
-        if (args.exam_type) argv.push(`--exam-type=${args.exam_type}`);
-        if (args.year) argv.push(`--year=${args.year}`);
-        if (args.term) argv.push(`--term=${args.term}`);
-        if (args.semester_id) argv.push(`--semester-id=${args.semester_id}`);
-        argv.push('--json');
-        return executeQuery(ctx, settings, 'sufe_exams', argv, exec, 45000);
-      },
-    },
-    {
-      name: 'sufe_info',
-      description:
-        '查询上海财经大学学籍/个人信息（学号、姓名、学院、身份等）。用户问“我的学号 / 学院 / 学籍信息”时使用。',
-      parameters: {},
-      timeoutMs: Math.max(settings.timeoutMs, 45000),
-      output: {
-        schema: OUTPUT_SCHEMA,
-        render: (_args, value) => renderInfo(value),
-      },
-      execute: async (_args, exec) =>
-        executeQuery(ctx, settings, 'sufe_info', ['info', '--json'], exec, 45000),
-    },
-    {
-      name: 'sufe_semesters',
-      description:
-        '列出上财可用学期（EAMS 学期 id、学年、学期序号）并标出当前学期。用户要查指定学期的课表/成绩/考试，或 CLI 报“未找到匹配的学期”时使用。',
-      parameters: {},
-      timeoutMs: Math.max(settings.timeoutMs, 45000),
-      output: {
-        schema: OUTPUT_SCHEMA,
-        render: (_args, value) => renderSemesters(value),
-      },
-      execute: async (_args, exec) =>
-        executeQuery(ctx, settings, 'sufe_semesters', ['semesters', '--json'], exec, 45000),
-    },
-    {
-      name: 'sufe_canvas',
-      description:
-        '查询 Canvas（canvas.shufe.edu.cn）：待办 ddl、作业、平时成绩、公告、动态、课件文件、站内信。scope 选择数据面；files/download 需要先通过 courses 或 files 拿到课程 id 和文件 id。下载仅在用户明确要求时执行，会写入本机下载目录。',
-      parameters: {
-        scope: {
-          type: 'string',
-          required: true,
-          enum: [
-            'courses',
-            'todo',
-            'assignments',
-            'grades',
-            'announcements',
-            'activity',
-            'files',
-            'download',
-            'conversations',
-          ],
-          description:
-            'courses=课程列表；todo=待办聚合；assignments=作业；grades=平时成绩；announcements=公告；activity=动态；files=课件列表；download=下载单个课件；conversations=站内信。',
-        },
-        course: { type: 'string', description: '课程 id（files/download/assignments 单课查询时使用）。' },
-        file: { type: 'string', description: '文件 id（仅 download）。' },
-        dest: { type: 'string', description: '下载目录；默认 ~/Downloads（仅 download）。' },
-        days: { type: 'integer', description: 'todo/announcements 的回看天数；todo 默认 7，announcements 默认 30。' },
-        past: { type: 'integer', description: 'todo 窗口内向前看的天数，默认 7。' },
-        all: { type: 'boolean', description: 'courses=true 时包含已完结课程。' },
-        unread: { type: 'boolean', description: 'conversations=true 时只看未读。' },
-      },
-      timeoutMs: Math.max(settings.slowTimeoutMs, 120000),
-      output: {
-        schema: OUTPUT_SCHEMA,
-        render: (_args, value) => renderCanvas(value),
-      },
-      execute: async (args, exec) => {
-        const scope = args.scope;
-        const argv = ['canvas'];
-        if (scope === 'courses') {
-          argv.push('course', 'list');
-          if (args.all) argv.push('--all');
-        } else if (scope === 'todo') {
-          argv.push('todo');
-          if (args.days !== undefined) argv.push(`--days=${args.days}`);
-          if (args.past !== undefined) argv.push(`--past=${args.past}`);
-        } else if (scope === 'assignments') {
-          if (args.course) argv.push('assignment', 'list', String(args.course));
-          else argv.push('assignments', '--all-courses');
-        } else if (scope === 'grades') {
-          argv.push('grades');
-        } else if (scope === 'announcements') {
-          argv.push('announcements');
-          if (args.days !== undefined) argv.push(`--days=${args.days}`);
-          if (args.course) argv.push(`--course=${args.course}`);
-        } else if (scope === 'activity') {
-          argv.push('activity');
-        } else if (scope === 'files') {
-          if (!args.course) return missingParameter('sufe_canvas', 'files 需要 course（课程 id）');
-          argv.push('files', `--course=${args.course}`);
-        } else if (scope === 'download') {
-          if (!args.course) return missingParameter('sufe_canvas', 'download 需要 course（课程 id）');
-          if (!args.file) return missingParameter('sufe_canvas', 'download 需要 file（文件 id）');
-          argv.push(
-            'files',
-            `--course=${args.course}`,
-            '--download',
-            String(args.file),
-            '--dest',
-            expandHome(args.dest) || settings.downloadDir || defaultDownloadDir(),
-          );
-        } else if (scope === 'conversations') {
-          argv.push('conversations');
-          if (args.unread) argv.push('--unread');
-        } else {
-          return missingParameter('sufe_canvas', `不支持的 scope: ${scope}`);
-        }
-        argv.push('--json');
-        return executeQuery(ctx, settings, 'sufe_canvas', argv, exec, 120000);
-      },
-    },
-    {
-      name: 'sufe_dm',
-      description:
-        '查询空中课堂（dm.sufe.edu.cn）录播：recordings=本学期有录播的课程；lesson=单门课的资料包（节次、机位视频、语音转写、词云关键词、回放地址）。转写是 ASR 初稿，引用事实前必须用课件/教材核对。',
-      parameters: {
-        scope: {
-          type: 'string',
-          required: true,
-          enum: ['recordings', 'lesson'],
-          description: 'recordings=录播课程列表；lesson=单节课资料包。',
-        },
-        course: { type: 'string', description: '课程名/教师/校区关键词（仅 recordings）。' },
-        course_id: { type: 'string', description: '课程 GUID（仅 lesson，来自 recordings 的 course_id）。' },
-        record_id: { type: 'string', description: '记录 id（仅 lesson，来自 recordings 的 id）。' },
-        day: { type: 'string', description: '星期过滤，如 周三（仅 lesson）。' },
-        section: { type: 'string', description: '节次过滤，如 1-2（仅 lesson）。' },
-      },
-      timeoutMs: Math.max(settings.slowTimeoutMs, 120000),
-      output: {
-        schema: OUTPUT_SCHEMA,
-        render: (_args, value) => renderDm(value),
-      },
-      execute: async (args, exec) => {
-        if (args.scope === 'recordings') {
-          const argv = ['dm', 'recordings'];
-          if (args.course) argv.push(`--course=${args.course}`);
-          argv.push('--json');
-          return executeQuery(ctx, settings, 'sufe_dm', argv, exec, 60000);
-        }
-        if (args.scope === 'lesson') {
-          if (!args.course_id) return missingParameter('sufe_dm', 'lesson 需要 course_id（课程 GUID）');
-          if (!args.record_id) return missingParameter('sufe_dm', 'lesson 需要 record_id');
-          const argv = ['dm', 'lesson', String(args.course_id), String(args.record_id)];
-          if (args.day) argv.push(`--day=${args.day}`);
-          if (args.section) argv.push(`--section=${args.section}`);
-          argv.push('--json');
-          return executeQuery(ctx, settings, 'sufe_dm', argv, exec, 120000);
-        }
-        return missingParameter('sufe_dm', `不支持的 scope: ${args.scope}`);
-      },
-    },
     {
       name: 'sufe_auth',
       description:
-        '检查或恢复上财登录态。action=status 检查门户、Canvas、空中课堂；action=login 生成门户扫码二维码（返回图片，用户用「上财微门户」APP 或微信扫）；action=refresh 用已保存的门户会话自动换 Canvas/空中课堂会话。绝不要让用户把 Cookie 或 token 发到对话里。',
+        '检查或恢复上财登录态。action=status 检查门户、Canvas、空中课堂；action=login 生成门户扫码二维码（返回图片，用户用「上财微门户」APP 或微信扫）；action=refresh 用已保存的门户会话自动换 Canvas/空中课堂会话。绝不要让用户把 Cookie 或 token 发到对话里。查询类需求请直接按 sufe-portal-cli 的 SKILL.md 调 CLI。',
       parameters: {
         action: {
           type: 'string',
@@ -364,50 +117,8 @@ function buildTools(ctx, settings) {
 }
 
 /* ------------------------------------------------------------------------- */
-/* Execution helpers                                                         */
+/* CLI execution                                                             */
 /* ------------------------------------------------------------------------- */
-
-async function executeQuery(ctx, settings, tool, argv, exec, timeoutMs) {
-  const result = await runCli(settings, argv, exec, timeoutMs);
-
-  if (result.spawnError) return cliMissing(tool, result);
-  if (result.aborted) return fail(tool, 'CANCELLED', '操作已取消。');
-  if (result.timedOut) {
-    return fail(tool, 'TIMEOUT', `命令超过 ${Math.round(timeoutMs / 1000)} 秒未完成。`, '可以缩小查询范围后重试。');
-  }
-  if (result.code === 2) {
-    return fail(
-      tool,
-      'AUTH_REQUIRED',
-      extractError(result.stderr) || '上财登录态缺失或已失效。',
-      authHint(),
-      tail(result.stderr),
-    );
-  }
-  if (result.code !== 0) {
-    return fail(
-      tool,
-      'CLI_ERROR',
-      extractError(result.stderr) || `sufe-portal-cli 退出码 ${result.code ?? '未知'}`,
-      '请检查命令输出；如果是学校页面改版，请更新 sufe-portal-cli。',
-      tail(result.stderr),
-    );
-  }
-
-  let data;
-  try {
-    data = JSON.parse(result.stdout.trim());
-  } catch {
-    return fail(
-      tool,
-      'PARSE_ERROR',
-      'sufe-portal-cli 返回的成功输出不是 JSON。',
-      '确认命令输出未被其他程序污染，或更新 sufe-portal-cli。',
-      tail(result.stdout),
-    );
-  }
-  return { ok: true, tool, data };
-}
 
 export async function runCli(settings, argv, exec, timeoutMs) {
   const candidates = commandCandidates(settings.command);
@@ -430,7 +141,6 @@ export async function runCli(settings, argv, exec, timeoutMs) {
     code: null,
   };
 }
-
 function commandCandidates(configured) {
   const list = [];
   if (configured) list.push(expandHome(configured));
@@ -463,7 +173,6 @@ function commandCandidates(configured) {
   }
   return list;
 }
-
 function runProcess(command, argv, { timeoutMs, signal }) {
   return new Promise((resolve) => {
     let child;
@@ -539,7 +248,6 @@ function runProcess(command, argv, { timeoutMs, signal }) {
     }
   });
 }
-
 function cliMissing(tool, result) {
   return fail(
     tool,
@@ -553,11 +261,6 @@ function cliMissing(tool, result) {
 function fail(tool, code, message, hint, detail) {
   return { ok: false, tool, code, message, ...(hint ? { hint } : {}), ...(detail ? { detail } : {}) };
 }
-
-function missingParameter(tool, message) {
-  return fail(tool, 'INVALID_ARGUMENT', message, '根据工具参数说明补齐后重试。');
-}
-
 function authHint() {
   return '先调用 sufe_auth（action=status）检查；门户未登录时用 action=login 扫码，或在终端运行 `sufe-portal-cli auth --qrcode`。Canvas/空中课堂可在门户登录后调用 action=refresh（target=canvas 或 dm）。';
 }
@@ -586,7 +289,6 @@ function tail(text, limit = 1200) {
   if (value.length <= limit) return value;
   return `…${value.slice(-limit)}`;
 }
-
 /* ------------------------------------------------------------------------- */
 /* Auth flow                                                                 */
 /* ------------------------------------------------------------------------- */
@@ -604,6 +306,15 @@ async function authTool(ctx, settings, args, exec) {
       const data = JSON.parse(result.stdout.trim());
       return { ok: true, tool: 'sufe_auth', action: 'status', data };
     } catch {
+      if (result.code !== 0) {
+        return fail(
+          'sufe_auth',
+          'CLI_ERROR',
+          extractError(result.stderr) || `sufe-portal-cli 退出码 ${result.code ?? '未知'}`,
+          '确认 `sufe-portal-cli doctor` 能正常运行；若提示无法写入配置目录，检查 ~/.config/sufe-portal-cli 的权限。',
+          tail(result.stderr),
+        );
+      }
       return fail(
         'sufe_auth',
         'PARSE_ERROR',
@@ -1008,7 +719,6 @@ function htmlResponse(html) {
     },
   });
 }
-
 async function saveQrImageBytes(ctx, bytes) {
   const attachments = ctx.get?.('attachments');
   if (!attachments?.saveImage || !bytes) return {};
@@ -1082,7 +792,6 @@ function isAlive(pid) {
 function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
-
 /* ------------------------------------------------------------------------- */
 /* Rendering                                                                 */
 /* ------------------------------------------------------------------------- */
@@ -1098,275 +807,6 @@ function failureContent(value) {
   if (value?.detail) lines.push('', value.detail);
   return textContent(lines.join('\n'));
 }
-
-function renderSchedule(value) {
-  if (value?.ok === false) return failureContent(value);
-  const data = value.data ?? {};
-  const semester = data.semester
-    ? `${data.semester.school_year ?? ''} 第${data.semester.name ?? ''}学期`
-    : data.semester_id
-      ? `学期 ${data.semester_id}`
-      : '当前学期';
-  const lines = [
-    `📅 课表 · ${semester}${data.week ? ` · 第 ${data.week} 教学周` : ''}`,
-    `共 ${data.count ?? 0} 个上课时段`,
-  ];
-  const courses = Array.isArray(data.courses) ? [...data.courses] : [];
-  courses.sort((a, b) => (a.day_of_week ?? 99) - (b.day_of_week ?? 99) || (a.slot ?? 99) - (b.slot ?? 99));
-  if (courses.length === 0) {
-    lines.push('', '（没有课程。夏季学期或未选课学期为空属正常。）');
-  }
-  let currentDay = null;
-  for (const course of courses) {
-    const day = course.day_of_week;
-    if (day !== currentDay) {
-      currentDay = day;
-      lines.push('', `【${DAY_NAMES[day] ?? `星期${day ?? '?'}`}】`);
-    }
-    const start = (course.slot ?? 0) + 1;
-    const weeks = compressWeeks(course.weeks);
-    lines.push(
-      `- 第${start}节 · ${course.course_name ?? '?'} · ${course.teacher || '教师未标注'} · ${course.room || '地点未标注'}${weeks ? ` · 周次 ${weeks}` : ''}`,
-    );
-  }
-  return textContent(lines.join('\n'));
-}
-
-function renderScores(value) {
-  if (value?.ok === false) return failureContent(value);
-  const data = value.data ?? {};
-  const records = Array.isArray(data.scores) ? data.scores : [];
-  const semester = data.semester
-    ? `${data.semester.school_year ?? ''} 第${data.semester.name ?? ''}学期`
-    : data.semester_id
-      ? `学期 ${data.semester_id}`
-      : '全部学期';
-  const lines = [`📊 成绩 · ${semester}`, `共 ${data.count ?? records.length} 门`];
-  if (records.length === 0) {
-    lines.push('', '（该学期暂无成绩记录。）');
-    return textContent(lines.join('\n'));
-  }
-  const headers = ['学年学期', '课程名称', '课程类别', '学分', '总评成绩', '绩点'].filter((header) =>
-    records.some((record) => record[header] !== undefined),
-  );
-  if (headers.length === 0) {
-    lines.push('', JSON.stringify(records, null, 2));
-    return textContent(lines.join('\n'));
-  }
-  lines.push('', markdownTable(headers, records.map((record) => headers.map((header) => record[header] ?? '-'))));
-  return textContent(lines.join('\n'));
-}
-
-function renderExams(value) {
-  if (value?.ok === false) return failureContent(value);
-  const data = value.data ?? {};
-  const exams = Array.isArray(data.exams) ? data.exams : [];
-  const semester = data.semester
-    ? `${data.semester.school_year ?? ''} 第${data.semester.name ?? ''}学期`
-    : data.semester_id
-      ? `学期 ${data.semester_id}`
-      : '当前学期';
-  const lines = [`📝 ${data.exam_type_name || '考试安排'} · ${semester}`, `共 ${data.count ?? exams.length} 项`];
-  if (exams.length === 0) {
-    lines.push('', '（暂无已发布的考试安排。）');
-    return textContent(lines.join('\n'));
-  }
-  for (const exam of exams) {
-    const date = exam['考试日期'] || '日期未发布';
-    const arrangement = exam['考试安排'] || '';
-    const place = exam['考试地点'] || '';
-    const status = exam['考试情况'] || '';
-    lines.push(
-      `- ${exam['课程名称'] ?? '?'} · ${date}${arrangement ? ` · ${arrangement}` : ''}${place ? ` · ${place}` : ''}${status ? ` · ${status}` : ''}`,
-    );
-  }
-  return textContent(lines.join('\n'));
-}
-
-function renderInfo(value) {
-  if (value?.ok === false) return failureContent(value);
-  const data = value.data ?? {};
-  const info = data.info && typeof data.info === 'object' ? data.info : {};
-  const lines = ['👤 个人信息', `来源：${data.source || '未知'}`];
-  const entries = Object.entries(info).filter(([, item]) => item !== null && item !== undefined && item !== '');
-  if (entries.length === 0) {
-    lines.push('', '（没有可展示的字段。）');
-  }
-  for (const [key, item] of entries) {
-    lines.push(`- ${key}：${typeof item === 'object' ? JSON.stringify(item) : item}`);
-  }
-  return textContent(lines.join('\n'));
-}
-
-function renderSemesters(value) {
-  if (value?.ok === false) return failureContent(value);
-  const data = value.data ?? {};
-  const semesters = Array.isArray(data.semesters) ? data.semesters : [];
-  const lines = [`🗂️ 学期列表 · 当前 id=${data.current ?? '未知'}`, `共 ${semesters.length} 个`];
-  for (const semester of semesters) {
-    const current = String(semester.id) === String(data.current) ? ' ← 当前' : '';
-    lines.push(`- id=${semester.id} · ${semester.school_year || '?'} · 第${semester.name || '?'}学期${current}`);
-  }
-  return textContent(lines.join('\n'));
-}
-
-function renderCanvas(value) {
-  if (value?.ok === false) return failureContent(value);
-  const data = value.data ?? {};
-  if (Array.isArray(data.courses)) {
-    const lines = [`🎓 Canvas 课程 · ${data.count ?? data.courses.length} 门`];
-    for (const course of data.courses) {
-      lines.push(`- ${course.id} · ${course.name}${course.course_code ? ` · ${course.course_code}` : ''}`);
-    }
-    return textContent(lines.join('\n'));
-  }
-  if (Array.isArray(data.items)) {
-    const window = data.window ? `（窗口 ${formatDateTime(data.window.start)} ~ ${formatDateTime(data.window.end)}）` : '';
-    const lines = [`⏰ Canvas 待办${window} · ${data.count ?? data.items.length} 项`];
-    if (data.items.length === 0) lines.push('', '（窗口内没有待办。）');
-    for (const item of data.items) {
-      lines.push(
-        `- [${STATUS_NAMES[item.status] || item.status || '未知'}] ${item.course_name || item.course_id || ''} · ${item.title || '?'}${item.due_at ? ` · 截止 ${formatDateTime(item.due_at)}` : ''}${item.points !== undefined && item.points !== null ? ` · ${item.points} 分` : ''}`,
-      );
-    }
-    return textContent(lines.join('\n'));
-  }
-  if (Array.isArray(data.assignments)) {
-    const lines = [`📝 Canvas 作业 · ${data.count ?? data.assignments.length} 项`];
-    for (const assignment of data.assignments) {
-      lines.push(
-        `- ${assignment.course_name || assignment.course_id || ''} · ${assignment.name || '?'}${assignment.due_at ? ` · 截止 ${formatDateTime(assignment.due_at)}` : ''} · ${STATUS_NAMES[assignment.status] || assignment.status || '未知'}${assignment.score !== undefined && assignment.score !== null ? ` · 得分 ${assignment.score}` : ''}`,
-      );
-    }
-    return textContent(lines.join('\n'));
-  }
-  if (Array.isArray(data.grades)) {
-    const lines = [`📈 Canvas 平时成绩 · ${data.count ?? data.grades.length} 门`];
-    lines.push(
-      '',
-      markdownTable(
-        ['课程', '当前得分', '当前等级', '期末得分', '期末等级'],
-        data.grades.map((grade) => [
-          grade.course_name ?? '-',
-          grade.current_score ?? '-',
-          grade.current_grade ?? '-',
-          grade.final_score ?? '-',
-          grade.final_grade ?? '-',
-        ]),
-      ),
-    );
-    return textContent(lines.join('\n'));
-  }
-  if (Array.isArray(data.announcements)) {
-    const lines = [`📣 Canvas 公告 · ${data.count ?? data.announcements.length} 条`];
-    for (const announcement of data.announcements) {
-      lines.push(
-        `- ${formatDateTime(announcement.posted_at)} · ${announcement.course_name || ''} · ${announcement.title || '?'}`,
-      );
-    }
-    return textContent(lines.join('\n'));
-  }
-  if (Array.isArray(data.events)) {
-    const lines = [`🔔 Canvas 动态 · ${data.count ?? data.events.length} 条`];
-    for (const event of data.events) {
-      lines.push(
-        `- ${formatDateTime(event.created_at)} · ${event.type || ''} · ${event.course_name || ''} · ${event.title || event.message || ''}`,
-      );
-    }
-    return textContent(lines.join('\n'));
-  }
-  if (Array.isArray(data.files)) {
-    const lines = [
-      `📁 Canvas 文件 · 课程 ${data.course_id} · ${data.count ?? data.files.length} 个`,
-      '',
-      markdownTable(
-        ['id', '文件名', '大小', '更新时间'],
-        data.files.map((file) => [
-          file.id,
-          file.name ?? '-',
-          humanSize(file.size),
-          formatDateTime(file.updated_at),
-        ]),
-      ),
-    ];
-    if (Array.isArray(data.downloaded) && data.downloaded.length > 0) {
-      lines.push('', '已下载：', ...data.downloaded.map((path) => `- ${path}`));
-    }
-    return textContent(lines.join('\n'));
-  }
-  if (Array.isArray(data.conversations)) {
-    const lines = [`✉️ Canvas 站内信 · ${data.count ?? data.conversations.length} 条`];
-    for (const conversation of data.conversations) {
-      lines.push(
-        `- ${formatDateTime(conversation.last_message_at)} · ${conversation.subject || '?'} · ${(conversation.participants || []).slice(0, 3).join('、')} · ${conversation.state || ''}`,
-      );
-    }
-    return textContent(lines.join('\n'));
-  }
-  return textContent(JSON.stringify(data, null, 2));
-}
-
-function renderDm(value) {
-  if (value?.ok === false) return failureContent(value);
-  const data = value.data ?? {};
-  if (Array.isArray(data.recordings)) {
-    const lines = [`📺 空中课堂录播 · ${data.term?.school_year || ''} ${data.term?.semester || ''}`.trim(), `共 ${data.count ?? data.recordings.length} 门`];
-    for (const recording of data.recordings) {
-      lines.push(
-        `- id=${recording.id} · ${recording.course_name || '?'} · course_id=${recording.course_id} · ${(recording.teachers || []).join('、') || '教师未标注'} · ${(recording.course_time || []).join(' / ') || ''}`,
-      );
-    }
-    return textContent(lines.join('\n'));
-  }
-  if (data.course || data.record_id) {
-    return textContent(renderLesson(data));
-  }
-  return textContent(JSON.stringify(data, null, 2));
-}
-
-function renderLesson(data) {
-  const course = data.course ?? {};
-  const lines = [
-    `📺 ${course.course_name || '空中课堂资料包'} · ${data.term?.school_year || ''} ${data.term?.semester || ''}`.trim(),
-    `record_id=${data.record_id ?? '-'} · course_id=${course.course_id ?? '-'}`,
-  ];
-  if (Array.isArray(data.sections) && data.sections.length > 0) {
-    lines.push('', `节次（${data.sections.length}）：${data.sections.map(sectionLabel).join('、')}`);
-  }
-  if (Array.isArray(data.videos) && data.videos.length > 0) {
-    lines.push('', `机位视频（${data.videos.length}）：`);
-    for (const [index, video] of data.videos.entries()) {
-      lines.push(
-        `- 机位 ${video.seat ?? index + 1} · ${formatDuration(video.duration)}${video.keyframe ? ' · 有关键帧' : ''}${video.asr_status ? ` · ASR ${video.asr_status}` : ''}`,
-      );
-    }
-  }
-  if (Array.isArray(data.materials) && data.materials.length > 0) {
-    lines.push('', `资料包（${data.materials.length}）：`);
-    for (const material of data.materials) {
-      const transcript = Array.isArray(material.transcript) ? material.transcript : [];
-      lines.push(
-        `- ${material.name || material.video_id || '资料'} · 关键词：${(material.keywords || []).join('、') || '无'} · 转写 ${transcript.length} 段`,
-      );
-      const shown = transcript.slice(0, 40);
-      for (const line of shown) {
-        lines.push(`  [${formatTimestamp(line.t)}] ${line.text}`);
-      }
-      if (transcript.length > shown.length) {
-        lines.push(`  …其余 ${transcript.length - shown.length} 段未展开（可用 --day/--section 缩小范围，或直接查看原文）。`);
-      }
-    }
-  }
-  if (Array.isArray(data.play_urls) && data.play_urls.length > 0) {
-    lines.push('', `可播放地址：${data.play_urls.length} 个（含登录态，未在对话中展开）`);
-  }
-  if (Array.isArray(data.frames) && data.frames.length > 0) {
-    lines.push(`PPT 快照帧：${data.frames.length} 张`);
-  }
-  lines.push('', '⚠️ 转写是 ASR 初稿，同音字、数字、人名/机构名/专业名词必错；引用事实前请用课件或教材核对。');
-  return lines.join('\n');
-}
-
 function renderAuth(value) {
   if (value?.ok === false) return failureContent(value);
   if (value.action === 'login') {
@@ -1398,102 +838,9 @@ function renderAuth(value) {
   }
   return textContent(lines.join('\n'));
 }
-
-/* ------------------------------------------------------------------------- */
-/* Formatting helpers                                                        */
-/* ------------------------------------------------------------------------- */
-
-function compressWeeks(weeks) {
-  if (!Array.isArray(weeks) || weeks.length === 0) return '';
-  const sorted = [...new Set(weeks)].sort((a, b) => a - b);
-  const ranges = [];
-  let start = sorted[0];
-  let previous = sorted[0];
-  for (const week of sorted.slice(1)) {
-    if (week === previous + 1) {
-      previous = week;
-      continue;
-    }
-    ranges.push(start === previous ? `${start}` : `${start}-${previous}`);
-    start = week;
-    previous = week;
-  }
-  ranges.push(start === previous ? `${start}` : `${start}-${previous}`);
-  return ranges.join(',');
-}
-
-function markdownTable(headers, rows) {
-  const escape = (cell) => String(cell ?? '').replaceAll('|', '\\|').replaceAll('\n', ' ');
-  return [
-    `| ${headers.map(escape).join(' | ')} |`,
-    `| ${headers.map(() => '---').join(' | ')} |`,
-    ...rows.map((row) => `| ${row.map(escape).join(' | ')} |`),
-  ].join('\n');
-}
-
-function formatDateTime(value) {
-  if (!value) return '-';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  try {
-    return new Intl.DateTimeFormat('zh-CN', {
-      dateStyle: 'short',
-      timeStyle: 'short',
-      hour12: false,
-    }).format(date);
-  } catch {
-    return date.toLocaleString();
-  }
-}
-
-function formatDuration(seconds) {
-  if (!Number.isFinite(seconds)) return '-';
-  const total = Math.round(seconds);
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const secs = total % 60;
-  if (hours > 0) return `${hours} 小时 ${minutes} 分`;
-  if (minutes > 0) return `${minutes} 分 ${secs} 秒`;
-  return `${secs} 秒`;
-}
-
-function formatTimestamp(seconds) {
-  if (!Number.isFinite(seconds)) return '?';
-  const total = Math.max(0, Math.round(seconds));
-  const minutes = Math.floor(total / 60);
-  const secs = total % 60;
-  return `${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
-
-function humanSize(bytes) {
-  if (!Number.isFinite(bytes)) return '-';
-  const units = ['B', 'KB', 'MB', 'GB'];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
-}
-
-function sectionLabel(section) {
-  if (section === null || section === undefined) return '?';
-  if (typeof section === 'string' || typeof section === 'number') return String(section);
-  const name = section.name || section.title || section.sectionName || section.period;
-  const day = section.day || section.weekday;
-  if (name && day) return `${day} ${name}`;
-  if (name) return String(name);
-  return JSON.stringify(section);
-}
-
 function expandHome(path) {
   if (!path) return '';
   if (path === '~') return homedir();
   if (path.startsWith('~/') || path.startsWith('~\\')) return join(homedir(), path.slice(2));
   return path;
-}
-
-function defaultDownloadDir() {
-  return join(homedir(), 'Downloads');
 }

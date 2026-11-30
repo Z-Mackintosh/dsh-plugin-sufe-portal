@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "上财门户",
-    "description": "在对话里查询上财课表、成绩、考试安排、Canvas 待办与空中课堂录播资料。"
+    "title": "上财门户扫码",
+    "description": "在 Web 端把「上财微门户」扫码登录渲染成实时二维码卡片，查询能力由 sufe-portal-cli 的 skill 提供。"
   }
 }

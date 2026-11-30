@@ -1,7 +1,7 @@
 {
   "name": "dsh-plugin-sufe-portal",
-  "version": "0.2.1",
-  "description": "SUFE portal, EAMS, Canvas and classroom-recording tools for DeepSeek Harness agents.",
+  "version": "0.3.0",
+  "description": "Live Web QR-login card for sufe-portal-cli in DeepSeek Harness; every other SUFE query stays in the CLI and its skill.",
   "type": "module",
   "main": "index.js",
   "exports": {
@@ -55,5 +55,8 @@
       ]
     }
   },
-  "homepage": "https://github.com/Z-Mackintosh/dsh-plugin-sufe-portal#readme"
+  "homepage": "https://github.com/Z-Mackintosh/dsh-plugin-sufe-portal#readme",
+  "scripts": {
+    "test": "node tests/smoke.mjs"
+  }
 }
